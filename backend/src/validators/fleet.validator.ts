@@ -11,6 +11,10 @@ const truckData = z.object({
   capacity: optText(100),
   status: z
     .enum(["AVAILABLE", "UNDER_MAINTENANCE", "ACCIDENTED", "INACTIVE"])
+    .optional(),
+  operation_type: z.enum(["TRANSIT", "LOCAL"]).optional(),
+  local_category: z
+    .enum(["BAHLA", "LIEMBA_SISAL", "NASSOR_RASHID_AHMED", "PRIVATE"])
     .optional()
 });
 
