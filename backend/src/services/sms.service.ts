@@ -1,6 +1,6 @@
 import { db } from "../config/db";
 import { env } from "../config/env";
-import { canSendMessage, incrementMessageUsage } from "./messageUsage.service";
+import { incrementMessageUsage } from "./messageUsage.service";
 import { normalizePhone } from "../utils/normalizePhone";
 import { parseSmsReply } from "../utils/parseSmsReply";
 import {
@@ -28,12 +28,6 @@ export async function sendSms(
   phoneNumber: string,
   message: string
 ) {
-  const allowed = await canSendMessage(tenantId, "sms");
-
-  if (!allowed) {
-    throw new Error("SMS limit reached. Top-up required.");
-  }
-
   console.log("Sending SMS through Beem placeholder:", {
     to: phoneNumber,
     message,
