@@ -434,6 +434,7 @@ export default function DocumentsPage() {
                       <th style={thStyle}>Truck Type</th>
                       <th style={thStyle}>Capacity</th>
                       <th style={thStyle}>Status</th>
+                      <th style={thStyle}>Category</th>
                       <th style={thStyle}>Trailer No.</th>
                       <th style={thStyle}>Trailer Type</th>
                       <th style={thStyle}>Trailer Model</th>
@@ -453,6 +454,11 @@ export default function DocumentsPage() {
                         <td style={tdStyle}>{row.capacity || "-"}</td>
                         <td style={tdStyle}>
                           {row.truck_status.replace(/_/g, " ")}
+                        </td>
+                        <td style={tdStyle}>
+                          {row.operation_type === "LOCAL"
+                            ? `Local · ${(row.local_category || "").replace(/_/g, " ")}`
+                            : "Transit"}
                         </td>
                         <td style={tdStyle}>{row.trailer_number || "-"}</td>
                         <td style={tdStyle}>{row.trailer_type || "-"}</td>
