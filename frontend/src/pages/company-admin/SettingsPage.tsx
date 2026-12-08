@@ -1,10 +1,6 @@
 import { useEffect, useState } from "react";
 import ChangePasswordCard from "../../components/ChangePasswordCard";
 import {
-  getCurrentSubscription,
-  SubscriptionSummary
-} from "../../services/subscriptionService";
-import {
   CompanyUser,
   createCompanyUser,
   deactivateCompanyUser,
@@ -13,8 +9,6 @@ import {
 } from "../../services/userService";
 
 export default function SettingsPage() {
-  const [subscription, setSubscription] =
-    useState<SubscriptionSummary | null>(null);
   const [users, setUsers] = useState<CompanyUser[]>([]);
   const [loading, setLoading] = useState(true);
   const [creating, setCreating] = useState(false);
@@ -30,13 +24,7 @@ export default function SettingsPage() {
     try {
       setLoading(true);
 
-      const [subscriptionData, userData] = await Promise.all([
-        getCurrentSubscription(),
-        listCompanyUsers()
-      ]);
-
-      setSubscription(subscriptionData);
-      setUsers(userData);
+      setUsers(await listCompanyUsers());
     } catch (err: any) {
       console.error(err);
       setError(
@@ -130,67 +118,16 @@ export default function SettingsPage() {
     );
   }
 
-  if (!subscription) {
-    return (
-      <div className="page">
-        <h1>Settings</h1>
-        <p className="error">
-          Subscription not found.
-        </p>
-      </div>
-    );
-  }
-
   return (
     <div className="page">
       <h1>Settings</h1>
-      <p>Subscription usage, your password and company admin users.</p>
+      <p>Your password and the people who can sign in to this company.</p>
 
       {error && (
         <p className="error">
           {error}
         </p>
       )}
-
-      <div className="card" style={{ marginBottom: 24 }}>
-        <h2>Subscription</h2>
-
-        <p>
-          <strong>Plan:</strong> {subscription.plan_name}
-        </p>
-
-        <p>
-          <strong>Status:</strong> {subscription.subscription_status}
-        </p>
-
-        <p>
-          <strong>Current Period:</strong>{" "}
-          {new Date(subscription.current_period_start).toLocaleDateString()} -{" "}
-          {new Date(subscription.current_period_end).toLocaleDateString()}
-        </p>
-      </div>
-
-      <div className="card" style={{ marginBottom: 24 }}>
-        <h2>Usage Limits</h2>
-
-        <UsageRow
-          label="Trucks"
-          used={subscription.usage.trucks}
-          limit={subscription.limits.trucks}
-        />
-
-        <UsageRow
-          label="Drivers"
-          used={subscription.usage.drivers}
-          limit={subscription.limits.drivers}
-        />
-
-        <UsageRow
-          label="Company Admin Users"
-          used={subscription.usage.company_admins}
-          limit={subscription.limits.company_admins}
-        />
-      </div>
 
       <ChangePasswordCard />
 
@@ -294,59 +231,6 @@ export default function SettingsPage() {
           <p>No Company Admin users found.</p>
         )}
       </div>
-    </div>
-  );
-}
-
-function UsageRow({
-  label,
-  used,
-  limit
-}: {
-  label: string;
-  used: number;
-  limit: number;
-}) {
-  const percentage = limit > 0 ? Math.min((used / limit) * 100, 100) : 0;
-  const isFull = used >= limit;
-
-  return (
-    <div style={{ marginBottom: 18 }}>
-      <div
-        style={{
-          display: "flex",
-          justifyContent: "space-between",
-          marginBottom: 6
-        }}
-      >
-        <strong>{label}</strong>
-        <span>
-          {used} / {limit}
-        </span>
-      </div>
-
-      <div
-        style={{
-          height: 10,
-          background: "#e5e7eb",
-          borderRadius: 999,
-          overflow: "hidden"
-        }}
-      >
-        <div
-          style={{
-            width: `${percentage}%`,
-            height: "100%",
-            background: isFull ? "var(--danger)" : "var(--brand)"
-          }}
-        />
-      </div>
-
-      {isFull && (
-        <small style={{ color: "var(--danger)", fontWeight: 600 }}>
-          Limit reached. Upgrade or request additional capacity.
-        </small>
-      )}
     </div>
   );
 }
