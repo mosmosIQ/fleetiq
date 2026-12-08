@@ -17,17 +17,8 @@ export async function requireActiveTenant(
 
     const result = await db.query(
       `
-      SELECT
-        t.status AS tenant_status,
-        ts.status AS subscription_status
+      SELECT t.status AS tenant_status
       FROM tenants t
-      LEFT JOIN LATERAL (
-        SELECT status
-        FROM tenant_subscriptions
-        WHERE tenant_id = t.id
-        ORDER BY created_at DESC
-        LIMIT 1
-      ) ts ON true
       WHERE t.id = $1::uuid
       LIMIT 1
       `,
@@ -46,13 +37,6 @@ export async function requireActiveTenant(
       return res.status(403).json({
         message:
           "This company account is not active. Please contact the SaaS administrator."
-      });
-    }
-
-    if (tenant.subscription_status !== "ACTIVE") {
-      return res.status(403).json({
-        message:
-          "This company subscription is not active. Please contact the SaaS administrator."
       });
     }
 
