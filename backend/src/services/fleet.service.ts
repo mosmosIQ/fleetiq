@@ -1,10 +1,6 @@
 import type { PoolClient } from "pg";
 import { db } from "../config/db";
 import { normalizePhone } from "../utils/normalizePhone";
-import {
-  ensureCanAddDriver,
-  ensureCanAddTruck
-} from "./subscription.service";
 import { listTrailers } from "./trailer.service";
 import { listDrivers } from "./driver.service";
 
@@ -30,11 +26,40 @@ const TRAILER_STATUSES = [
   "INACTIVE"
 ];
 
+export const LOCAL_CATEGORIES = [
+  "BAHLA",
+  "LIEMBA_SISAL",
+  "NASSOR_RASHID_AHMED",
+  "PRIVATE"
+];
+
 export interface TruckData {
   plate_number?: string;
   truck_type?: string;
   capacity?: string;
   status?: string;
+  operation_type?: "TRANSIT" | "LOCAL";
+  local_category?: string;
+}
+
+function resolveCategory(operation?: string, local?: string) {
+  const operationType = operation || "TRANSIT";
+
+  if (operationType === "TRANSIT") {
+    return { operation_type: "TRANSIT", local_category: null };
+  }
+
+  if (operationType !== "LOCAL") {
+    throw new Error("Truck category must be Transit or Local.");
+  }
+
+  if (!local || !LOCAL_CATEGORIES.includes(local)) {
+    throw new Error(
+      "Choose the local category: Bahla, Liemba Sisal, Nassor Rashid Ahmed or Private."
+    );
+  }
+
+  return { operation_type: "LOCAL", local_category: local };
 }
 
 export interface TrailerData {
@@ -123,6 +148,9 @@ export async function listFleetUnits(tenantId: string) {
       tr.truck_type,
       tr.capacity,
       tr.status,
+      tr.operation_type,
+      tr.local_category,
+      tr.sale_date,
       tr.created_at,
       tr.assigned_trailer_id,
       tr.assigned_driver_id,
@@ -525,6 +553,11 @@ export async function createFleetUnit(
     throw new Error("A valid truck plate number is required.");
   }
 
+  const category = resolveCategory(
+    input.truck.operation_type,
+    input.truck.local_category
+  );
+
   const truckStatus = input.truck.status || "AVAILABLE";
 
   if (!TRUCK_STATUSES.includes(truckStatus)) {
@@ -534,12 +567,6 @@ export async function createFleetUnit(
   const trailerAction = input.trailer?.action ?? "unlink";
   const driverAction = input.driver?.action ?? "unlink";
 
-  // Preserve the subscription limits that the separate pages enforced.
-  await ensureCanAddTruck(tenantId);
-
-  if (driverAction === "create_new") {
-    await ensureCanAddDriver(tenantId);
-  }
 
   const client = await db.connect();
 
@@ -588,9 +615,11 @@ export async function createFleetUnit(
         capacity,
         status,
         assigned_trailer_id,
-        assigned_driver_id
+        assigned_driver_id,
+        operation_type,
+        local_category
       )
-      VALUES ($1, $2, $3, $4, $5, $6, $7)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
       RETURNING id
       `,
       [
@@ -600,7 +629,9 @@ export async function createFleetUnit(
         text(input.truck.capacity),
         truckStatus,
         trailerId,
-        driverId
+        driverId,
+        category.operation_type,
+        category.local_category
       ]
     );
 
@@ -664,6 +695,14 @@ export async function updateFleetUnit(
         throw new Error("A valid truck plate number is required.");
       }
 
+      const changeCategory = input.truck.operation_type !== undefined;
+      const category = changeCategory
+        ? resolveCategory(
+            input.truck.operation_type,
+            input.truck.local_category
+          )
+        : { operation_type: null, local_category: null };
+
       await client.query(
         `
         UPDATE trucks
@@ -671,6 +710,8 @@ export async function updateFleetUnit(
           plate_number = COALESCE($3, plate_number),
           truck_type = CASE WHEN $4::boolean THEN $5 ELSE truck_type END,
           capacity = CASE WHEN $6::boolean THEN $7 ELSE capacity END,
+          operation_type = CASE WHEN $8::boolean THEN $9 ELSE operation_type END,
+          local_category = CASE WHEN $8::boolean THEN $10 ELSE local_category END,
           updated_at = NOW()
         WHERE id = $1::uuid
           AND tenant_id = $2::uuid
@@ -682,7 +723,10 @@ export async function updateFleetUnit(
           input.truck.truck_type !== undefined,
           text(input.truck.truck_type),
           input.truck.capacity !== undefined,
-          text(input.truck.capacity)
+          text(input.truck.capacity),
+          changeCategory,
+          category.operation_type,
+          category.local_category
         ]
       );
     }
@@ -766,7 +810,6 @@ export async function updateFleetUnit(
           break;
 
         case "create_new":
-          await ensureCanAddDriver(tenantId);
           driverId = await insertDriver(
             client,
             tenantId,
