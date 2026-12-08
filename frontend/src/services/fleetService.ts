@@ -11,6 +11,9 @@ export interface FleetUnit {
   created_at: string;
   assigned_trailer_id?: string | null;
   assigned_driver_id?: string | null;
+  operation_type: "TRANSIT" | "LOCAL";
+  local_category?: string | null;
+  sale_date?: string | null;
   active_trip_id?: string | null;
   active_trip_code?: string | null;
 
@@ -44,6 +47,8 @@ export interface TruckData {
   truck_type?: string;
   capacity?: string;
   status?: string;
+  operation_type?: "TRANSIT" | "LOCAL";
+  local_category?: string;
 }
 
 export interface TrailerData {
