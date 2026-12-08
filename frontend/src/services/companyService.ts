@@ -8,8 +8,6 @@ export interface Company {
   phone?: string;
   address?: string;
   status: "ACTIVE" | "SUSPENDED" | "ARCHIVED";
-  plan_name?: "STANDARD" | "PREMIUM";
-  subscription_status?: string;
   created_at: string;
 }
 
@@ -19,7 +17,6 @@ export interface CreateCompanyInput {
   contact_email: string;
   phone?: string;
   address?: string;
-  plan_name: "STANDARD" | "PREMIUM";
   admin_name: string;
   admin_email: string;
   admin_password: string;
@@ -32,17 +29,6 @@ export async function createCompany(data: CreateCompanyInput) {
 
 export async function listCompanies() {
   const response = await api.get<Company[]>("/tenants");
-  return response.data;
-}
-
-export async function updateCompanyPlan(
-  companyId: string,
-  planName: "STANDARD" | "PREMIUM"
-) {
-  const response = await api.patch(`/tenants/${companyId}/plan`, {
-    plan_name: planName
-  });
-
   return response.data;
 }
 
