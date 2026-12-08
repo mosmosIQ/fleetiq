@@ -142,37 +142,6 @@ export async function register(
 
     const user = userResult.rows[0];
 
-    // Create default STANDARD subscription
-    const standardPlanId =
-      "6cfcadb0-2cd9-43e9-8dc9-eff0e5d07dcb";
-
-    await client.query(
-      `
-        INSERT INTO tenant_subscriptions (
-          tenant_id,
-          plan_id,
-          status,
-          current_period_start,
-          current_period_end,
-          grace_period_ends_at,
-          cancelled_at
-        )
-        VALUES (
-          $1,
-          $2,
-          'PENDING',
-          NOW(),
-          NOW() + INTERVAL '1 month',
-          NULL,
-          NULL
-        )
-      `,
-      [
-        tenant.id,
-        standardPlanId
-      ]
-    );
-
     // Commit everything together
     await client.query("COMMIT");
 
