@@ -1,5 +1,5 @@
 import { db } from "../config/db";
-import { canSendMessage, incrementMessageUsage } from "./messageUsage.service";
+import { incrementMessageUsage } from "./messageUsage.service";
 
 export async function sendWhatsApp(
   tenantId: string,
@@ -10,12 +10,6 @@ export async function sendWhatsApp(
     driverId?: string;
   }
 ) {
-  const allowed = await canSendMessage(tenantId, "whatsapp");
-
-  if (!allowed) {
-    throw new Error("WhatsApp limit reached. Top-up required.");
-  }
-
   // Placeholder mode for now.
   // Later this will be replaced with the real WhatsApp API call.
   console.log("Sending WhatsApp placeholder:", {
