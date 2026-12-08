@@ -4,7 +4,7 @@ import {
   deleteTruckDocument,
   getTruckDocumentFile,
   listTruckDocuments,
-  updateTruckInsurance,
+  updateTruckDetails,
   uploadTruckDocument
 } from "../controllers/truckDocument.controller";
 
@@ -13,7 +13,7 @@ import { requireRole } from "../middleware/role.middleware";
 import { requireTenant } from "../middleware/tenant.middleware";
 import { requireActiveTenant } from "../middleware/subscription.middleware";
 import { validateBody } from "../middleware/validate.middleware";
-import { updateTruckInsuranceSchema } from "../validators/truckDocument.validator";
+import { updateTruckDetailsSchema } from "../validators/truckDocument.validator";
 import { uploadDriverDocumentSchema } from "../validators/driverDocument.validator";
 
 const router = Router();
@@ -31,9 +31,16 @@ router.get("/file/:documentId", getTruckDocumentFile);
 router.delete("/file/:documentId", deleteTruckDocument);
 
 router.patch(
+  "/:truckId/details",
+  validateBody(updateTruckDetailsSchema),
+  updateTruckDetails
+);
+
+// older name, kept so an older web page keeps working during an update
+router.patch(
   "/:truckId/insurance",
-  validateBody(updateTruckInsuranceSchema),
-  updateTruckInsurance
+  validateBody(updateTruckDetailsSchema),
+  updateTruckDetails
 );
 
 router.post(
