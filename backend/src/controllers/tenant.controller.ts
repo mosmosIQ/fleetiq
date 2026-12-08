@@ -18,22 +18,6 @@ export async function listTenants(_req: Request, res: Response) {
   res.json(tenants);
 }
 
-export async function updateTenantPlan(req: Request, res: Response) {
-  try {
-    const result = await tenantService.updateTenantPlan(
-      req.params.id,
-      req.body.plan_name
-    );
-
-    res.json(result);
-  } catch (error) {
-    res.status(400).json({
-      message:
-        error instanceof Error ? error.message : "Failed to update company plan"
-    });
-  }
-}
-
 export async function updateTenantStatus(req: Request, res: Response) {
   try {
     const result = await tenantService.updateTenantStatus(
