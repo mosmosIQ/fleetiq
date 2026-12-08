@@ -11,7 +11,6 @@ export default function AddCompanyPage() {
     contact_email: "",
     phone: "",
     address: "",
-    plan_name: "STANDARD" as "STANDARD" | "PREMIUM",
     admin_name: "",
     admin_email: "",
     admin_password: "Admin@12345"
@@ -113,19 +112,6 @@ export default function AddCompanyPage() {
           value={form.address}
           onChange={(e) => updateField("address", e.target.value)}
         />
-
-        <br />
-        <br />
-
-        <label>Plan</label>
-        <select
-          className="input"
-          value={form.plan_name}
-          onChange={(e) => updateField("plan_name", e.target.value)}
-        >
-          <option value="STANDARD">Standard</option>
-          <option value="PREMIUM">Premium</option>
-        </select>
 
         <br />
         <br />
