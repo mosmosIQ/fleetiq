@@ -1,6 +1,5 @@
 import { db } from "../config/db";
 import { hashPassword } from "../utils/hashPassword";
-import { ensureCanAddCompanyAdmin } from "./subscription.service";
 
 export async function listCompanyUsers(tenantId: string) {
   const result = await db.query(
@@ -31,7 +30,6 @@ export async function createCompanyAdmin(
     password: string;
   }
 ) {
-  await ensureCanAddCompanyAdmin(tenantId);
 
   const passwordHash = await hashPassword(input.password);
 
@@ -94,7 +92,6 @@ export async function reactivateCompanyUser(
   tenantId: string,
   userId: string
 ) {
-  await ensureCanAddCompanyAdmin(tenantId);
 
   const result = await db.query(
     `
