@@ -2,7 +2,6 @@ import { useEffect, useState } from "react";
 import {
   Company,
   listCompanies,
-  updateCompanyPlan,
   updateCompanyStatus
 } from "../../services/companyService";
 
@@ -27,22 +26,6 @@ export default function CompaniesPage() {
   useEffect(() => {
     loadCompanies();
   }, []);
-
-  async function handlePlanChange(
-    companyId: string,
-    planName: "STANDARD" | "PREMIUM"
-  ) {
-    try {
-      setError("");
-      await updateCompanyPlan(companyId, planName);
-      await loadCompanies();
-    } catch (err: any) {
-      console.error(err);
-      setError(
-        err?.response?.data?.message || "Failed to update company plan."
-      );
-    }
-  }
 
   async function handleStatusChange(
     companyId: string,
@@ -71,7 +54,7 @@ export default function CompaniesPage() {
   return (
     <div className="page">
       <h1>Customer Companies</h1>
-      <p>Plans and account status. Only the Super Admin can change a customer&apos;s plan.</p>
+      <p>Set a company to Suspended or Archived to block its users from signing in.</p>
 
       {error && (
         <p className="error">
@@ -90,9 +73,7 @@ export default function CompaniesPage() {
                 <th style={thStyle}>Code</th>
                 <th style={thStyle}>Email</th>
                 <th style={thStyle}>Phone</th>
-                <th style={thStyle}>Plan</th>
                 <th style={thStyle}>Status</th>
-                <th style={thStyle}>Change Plan</th>
                 <th style={thStyle}>Change Status</th>
               </tr>
             </thead>
@@ -107,25 +88,7 @@ export default function CompaniesPage() {
                   <td style={tdStyle}>{company.contact_email}</td>
                   <td style={tdStyle}>{company.phone || "-"}</td>
                   <td style={tdStyle}>
-                    <PlanBadge plan={company.plan_name || "STANDARD"} />
-                  </td>
-                  <td style={tdStyle}>
                     <StatusBadge status={company.status} />
-                  </td>
-                  <td style={tdStyle}>
-                    <select
-                      className="input"
-                      value={company.plan_name || "STANDARD"}
-                      onChange={(e) =>
-                        handlePlanChange(
-                          company.id,
-                          e.target.value as "STANDARD" | "PREMIUM"
-                        )
-                      }
-                    >
-                      <option value="STANDARD">Standard</option>
-                      <option value="PREMIUM">Premium</option>
-                    </select>
                   </td>
                   <td style={tdStyle}>
                     <select
@@ -154,24 +117,6 @@ export default function CompaniesPage() {
         </div>
       )}
     </div>
-  );
-}
-
-function PlanBadge({ plan }: { plan: string }) {
-  return (
-    <span
-      style={{
-        display: "inline-block",
-        padding: "4px 10px",
-        borderRadius: "999px",
-        background: plan === "PREMIUM" ? "var(--success-tint)" : "var(--info-tint)",
-        color: plan === "PREMIUM" ? "var(--success)" : "var(--info)",
-        fontWeight: 700,
-        fontSize: 12
-      }}
-    >
-      {plan}
-    </span>
   );
 }
 
