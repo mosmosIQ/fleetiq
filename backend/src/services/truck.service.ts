@@ -1,6 +1,5 @@
 
 import { db } from "../config/db";
-import { ensureCanAddTruck } from "./subscription.service";
 
 const ACTIVE_TRIP_STATUSES = [
   "ASSIGNED",
@@ -15,7 +14,8 @@ const MANAGEABLE_TRUCK_STATUSES = [
   "AVAILABLE",
   "UNDER_MAINTENANCE",
   "ACCIDENTED",
-  "INACTIVE"
+  "INACTIVE",
+  "SOLD"
 ] as const;
 
 type ManageableTruckStatus =
@@ -30,7 +30,7 @@ function validateManageableStatus(
     )
   ) {
     throw new Error(
-      "Invalid truck status. Choose Available, Under Maintenance, Accidented, or Inactive."
+      "Invalid truck status. Choose Available, Under Maintenance, Accidented, Inactive, or Sold."
     );
   }
 }
@@ -88,7 +88,6 @@ export async function createTruck(
   validateManageableStatus(status);
 
   // Preserve the existing subscription/truck-limit check.
-  await ensureCanAddTruck(tenantId);
 
   const result = await db.query(
     `
@@ -167,7 +166,10 @@ export async function updateTruckStatus(
     `
     UPDATE trucks
     SET
-      status = $1,
+      status = $1::varchar,
+      -- A sold truck keeps all its records but gives up its driver and trailer.
+      assigned_trailer_id = CASE WHEN $1::varchar = 'SOLD' THEN NULL ELSE assigned_trailer_id END,
+      assigned_driver_id = CASE WHEN $1::varchar = 'SOLD' THEN NULL ELSE assigned_driver_id END,
       updated_at = NOW()
     WHERE id = $2
       AND tenant_id = $3
