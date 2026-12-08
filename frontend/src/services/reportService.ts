@@ -50,6 +50,8 @@ export interface FleetAssignmentRow {
   truck_type?: string | null;
   capacity?: string | null;
   truck_status: string;
+  operation_type?: "TRANSIT" | "LOCAL";
+  local_category?: string | null;
   trip_code?: string | null;
   trip_status?: string | null;
   trailer_number?: string | null;
