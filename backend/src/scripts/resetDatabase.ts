@@ -14,6 +14,18 @@ dotenv.config();
  *   npm run db:reset -- --yes
  */
 async function resetDatabase() {
+  // Trucks, drivers and their documents must never be erased by accident.
+  // This script only runs when ALLOW_DB_RESET=true is set on purpose.
+  if (process.env.ALLOW_DB_RESET !== "true") {
+    console.log(
+      "Reset blocked. This script permanently deletes ALL trucks, drivers,\n" +
+        "trips and documents. It only runs when ALLOW_DB_RESET=true is set,\n" +
+        "and it should never be run on your live database."
+    );
+    await db.end();
+    return;
+  }
+
   if (!process.argv.includes("--yes")) {
     console.log(
       "This will DELETE ALL data (companies, drivers, trucks, trips, documents...).\n" +
