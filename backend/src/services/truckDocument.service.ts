@@ -1,6 +1,33 @@
 import { db } from "../config/db";
 
-export const TRUCK_DOCUMENT_TYPES = ["TRUCK_INSURANCE"] as const;
+export const TRUCK_DOCUMENT_TYPES = [
+  "TRUCK_INSURANCE",
+  "TRUCK_PURCHASE",
+  "TRUCK_SALE",
+  "TRUCK_LATRA",
+  "TRUCK_REG_CARD",
+  "TRUCK_COMESA",
+  "TRUCK_USALAMA"
+] as const;
+
+type TruckDocumentType = (typeof TRUCK_DOCUMENT_TYPES)[number];
+
+/** Documents that carry an expiry date, and the truck column that stores it. */
+const EXPIRY_COLUMN: Partial<Record<TruckDocumentType, string>> = {
+  TRUCK_INSURANCE: "insurance_expiry_date",
+  TRUCK_LATRA: "latra_expiry_date",
+  TRUCK_COMESA: "comesa_expiry_date",
+  TRUCK_USALAMA: "usalama_expiry_date"
+};
+
+const ACTIVE_TRIP_STATUSES = [
+  "ASSIGNED",
+  "STARTED",
+  "ON_ROUTE",
+  "DELAYED",
+  "BREAKDOWN",
+  "ARRIVED"
+];
 
 const FILE_PATTERN =
   /^data:(image\/(?:jpeg|jpg|png|webp)|application\/pdf);base64,/i;
@@ -13,8 +40,19 @@ export async function listTruckDocuments(tenantId: string) {
       tr.plate_number,
       tr.truck_type,
       tr.status,
+      tr.operation_type,
+      tr.local_category,
       tr.insurance_number,
       tr.insurance_expiry_date,
+      tr.latra_expiry_date,
+      tr.comesa_expiry_date,
+      tr.usalama_expiry_date,
+      tr.purchase_price,
+      tr.purchase_currency,
+      tr.purchase_date,
+      tr.sale_price,
+      tr.sale_currency,
+      tr.sale_date,
       COALESCE(docs.documents, '[]'::json) AS documents
     FROM trucks tr
     LEFT JOIN LATERAL (
@@ -43,58 +81,208 @@ export async function listTruckDocuments(tenantId: string) {
   return result.rows;
 }
 
-export async function updateTruckInsuranceDetails(
+// ------------------------------------------------------------
+// details: numbers, prices and dates
+// ------------------------------------------------------------
+
+export interface TruckDetailsInput {
+  insurance_number?: string | null;
+  insurance_expiry_date?: string | null;
+  latra_expiry_date?: string | null;
+  comesa_expiry_date?: string | null;
+  usalama_expiry_date?: string | null;
+  purchase_price?: number | string | null;
+  purchase_currency?: string;
+  purchase_date?: string | null;
+  sale_price?: number | string | null;
+  sale_currency?: string;
+  sale_date?: string | null;
+}
+
+const TEXT_FIELDS = ["insurance_number"] as const;
+
+const DATE_FIELDS = [
+  "insurance_expiry_date",
+  "latra_expiry_date",
+  "comesa_expiry_date",
+  "usalama_expiry_date",
+  "purchase_date",
+  "sale_date"
+] as const;
+
+const PRICE_FIELDS = ["purchase_price", "sale_price"] as const;
+const CURRENCY_FIELDS = ["purchase_currency", "sale_currency"] as const;
+const CURRENCIES = ["USD", "TZS"];
+
+function toPrice(value: number | string | null | undefined, label: string) {
+  if (value === null || value === undefined || value === "") return null;
+
+  const number = Number(value);
+
+  if (!Number.isFinite(number) || number < 0) {
+    throw new Error(`${label} must be a number that is zero or more.`);
+  }
+
+  return number;
+}
+
+export async function updateTruckDetails(
   tenantId: string,
   truckId: string,
-  input: { insurance_number?: string; insurance_expiry_date?: string }
+  input: TruckDetailsInput
 ) {
+  const sets: string[] = [];
+  const values: unknown[] = [truckId, tenantId];
+
+  const add = (column: string, cast: string, value: unknown) => {
+    values.push(value);
+    sets.push(`${column} = $${values.length}${cast}`);
+  };
+
+  for (const field of TEXT_FIELDS) {
+    if (input[field] !== undefined) {
+      add(field, "", input[field]?.toString().trim() || null);
+    }
+  }
+
+  for (const field of DATE_FIELDS) {
+    if (input[field] !== undefined) {
+      add(field, "::date", input[field] || null);
+    }
+  }
+
+  for (const field of PRICE_FIELDS) {
+    if (input[field] !== undefined) {
+      add(
+        field,
+        "::numeric",
+        toPrice(input[field], field === "purchase_price" ? "Purchase price" : "Sale price")
+      );
+    }
+  }
+
+  for (const field of CURRENCY_FIELDS) {
+    if (input[field] !== undefined) {
+      if (!CURRENCIES.includes(input[field] as string)) {
+        throw new Error("Currency must be USD or TZS.");
+      }
+      add(field, "", input[field]);
+    }
+  }
+
+  if (sets.length === 0) {
+    throw new Error("Nothing to save.");
+  }
+
   const client = await db.connect();
 
   try {
     await client.query("BEGIN");
 
-    const result = await client.query(
+    const currentResult = await client.query(
       `
-      UPDATE trucks
-      SET
-        insurance_number = CASE WHEN $3::boolean THEN $4 ELSE insurance_number END,
-        insurance_expiry_date = CASE WHEN $5::boolean THEN $6::date ELSE insurance_expiry_date END,
-        updated_at = NOW()
-      WHERE id = $1::uuid
-        AND tenant_id = $2::uuid
-      RETURNING id, insurance_number, insurance_expiry_date
+      SELECT
+        tr.id,
+        tr.status,
+        tr.purchase_date,
+        tr.sale_date,
+        active_trip.public_trip_code AS active_trip_code
+      FROM trucks tr
+      LEFT JOIN LATERAL (
+        SELECT t.public_trip_code
+        FROM trips t
+        WHERE t.truck_id = tr.id
+          AND t.tenant_id = tr.tenant_id
+          AND t.status = ANY($3)
+        LIMIT 1
+      ) active_trip ON true
+      WHERE tr.id = $1::uuid
+        AND tr.tenant_id = $2::uuid
+      FOR UPDATE OF tr
       `,
-      [
-        truckId,
-        tenantId,
-        input.insurance_number !== undefined,
-        input.insurance_number?.trim() || null,
-        input.insurance_expiry_date !== undefined,
-        input.insurance_expiry_date || null
-      ]
+      [truckId, tenantId, ACTIVE_TRIP_STATUSES]
     );
 
-    if (!result.rows[0]) {
+    const truck = currentResult.rows[0];
+
+    if (!truck) {
       throw new Error("Truck not found.");
     }
 
-    // Keep the stored copy's expiry date in step with the truck's.
-    if (input.insurance_expiry_date !== undefined) {
+    const dateOf = (key: "purchase_date" | "sale_date") =>
+      input[key] !== undefined
+        ? input[key] || null
+        : truck[key]
+        ? new Date(truck[key]).toISOString().slice(0, 10)
+        : null;
+
+    const bought = dateOf("purchase_date");
+    const sold = dateOf("sale_date");
+
+    if (bought && sold && sold < bought) {
+      throw new Error("The sale date cannot be before the purchase date.");
+    }
+
+    // Recording a sale date marks the truck as sold. The truck, its history
+    // and all its documents stay in the system; it just gives up its driver
+    // and trailer so they can be used elsewhere.
+    const recordingSale = Boolean(input.sale_date) && truck.status !== "SOLD";
+
+    if (recordingSale && truck.active_trip_code) {
+      throw new Error(
+        `This truck is on active trip ${truck.active_trip_code}. Complete the trip before recording its sale.`
+      );
+    }
+
+    if (recordingSale) {
+      sets.push("status = 'SOLD'");
+      sets.push("assigned_trailer_id = NULL");
+      sets.push("assigned_driver_id = NULL");
+    }
+
+    await client.query(
+      `
+      UPDATE trucks
+      SET ${sets.join(", ")}, updated_at = NOW()
+      WHERE id = $1::uuid
+        AND tenant_id = $2::uuid
+      `,
+      values
+    );
+
+    if (recordingSale) {
       await client.query(
         `
-        UPDATE documents
-        SET expiry_date = $3::date
-        WHERE truck_id = $1::uuid
-          AND tenant_id = $2::uuid
-          AND document_type = 'TRUCK_INSURANCE'
+        INSERT INTO status_logs (
+          tenant_id, truck_id, old_status, new_status, source
+        )
+        VALUES ($1, $2, $3, 'SOLD', 'COMPANY_ADMIN')
         `,
-        [truckId, tenantId, input.insurance_expiry_date || null]
+        [tenantId, truckId, truck.status]
       );
+    }
+
+    // Keep each stored document's expiry date in step with the truck's.
+    for (const [type, column] of Object.entries(EXPIRY_COLUMN)) {
+      const key = column as keyof TruckDetailsInput;
+
+      if (input[key] !== undefined) {
+        await client.query(
+          `
+          UPDATE documents
+          SET expiry_date = $3::date
+          WHERE truck_id = $1::uuid
+            AND tenant_id = $2::uuid
+            AND document_type = $4
+          `,
+          [truckId, tenantId, input[key] || null, type]
+        );
+      }
     }
 
     await client.query("COMMIT");
 
-    return result.rows[0];
+    return { id: truckId, marked_sold: recordingSale };
   } catch (error) {
     await client.query("ROLLBACK");
     throw error;
@@ -103,13 +291,17 @@ export async function updateTruckInsuranceDetails(
   }
 }
 
+// ------------------------------------------------------------
+// files
+// ------------------------------------------------------------
+
 export async function uploadTruckDocument(
   tenantId: string,
   truckId: string,
   documentType: string,
   input: { file_data: string; file_name?: string }
 ) {
-  if (!TRUCK_DOCUMENT_TYPES.includes(documentType as "TRUCK_INSURANCE")) {
+  if (!TRUCK_DOCUMENT_TYPES.includes(documentType as TruckDocumentType)) {
     throw new Error("Invalid document type.");
   }
 
@@ -124,7 +316,11 @@ export async function uploadTruckDocument(
 
     const truckResult = await client.query(
       `
-      SELECT insurance_expiry_date
+      SELECT
+        insurance_expiry_date,
+        latra_expiry_date,
+        comesa_expiry_date,
+        usalama_expiry_date
       FROM trucks
       WHERE id = $1::uuid
         AND tenant_id = $2::uuid
@@ -138,6 +334,9 @@ export async function uploadTruckDocument(
     if (!truck) {
       throw new Error("Truck not found.");
     }
+
+    const expiryColumn = EXPIRY_COLUMN[documentType as TruckDocumentType];
+    const expiry = expiryColumn ? truck[expiryColumn] : null;
 
     const inserted = await client.query(
       `
@@ -158,7 +357,7 @@ export async function uploadTruckDocument(
         documentType,
         input.file_data,
         input.file_name?.trim().slice(0, 255) || null,
-        truck.insurance_expiry_date
+        expiry
       ]
     );
 
