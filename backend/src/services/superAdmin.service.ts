@@ -9,7 +9,6 @@ export async function getSuperAdminOverview() {
 
   const [
     tenantStats,
-    planStats,
     fleetStats,
     messageStats,
     recentCompanies
@@ -28,21 +27,8 @@ export async function getSuperAdminOverview() {
     db.query(
       `
       SELECT
-        sp.name AS plan_name,
-        COUNT(ts.id)::int AS company_count
-      FROM subscription_plans sp
-      LEFT JOIN tenant_subscriptions ts
-        ON ts.plan_id = sp.id
-      GROUP BY sp.name
-      ORDER BY sp.name
-      `
-    ),
-
-    db.query(
-      `
-      SELECT
-        (SELECT COUNT(*)::int FROM trucks) AS total_trucks,
-        (SELECT COUNT(*)::int FROM drivers) AS total_drivers,
+        (SELECT COUNT(*)::int FROM trucks WHERE status <> 'SOLD') AS total_trucks,
+        (SELECT COUNT(*)::int FROM drivers WHERE is_active = true) AS total_drivers,
         (SELECT COUNT(*)::int FROM trips) AS total_trips,
         (SELECT COUNT(*)::int FROM trips WHERE status <> 'COMPLETED') AS active_trips,
         (SELECT COUNT(*)::int FROM trips WHERE status = 'COMPLETED') AS completed_trips,
@@ -71,37 +57,17 @@ export async function getSuperAdminOverview() {
         t.contact_email,
         t.phone,
         t.status,
-        t.created_at,
-        sp.name AS plan_name
+        t.created_at
       FROM tenants t
-      LEFT JOIN LATERAL (
-        SELECT *
-        FROM tenant_subscriptions ts
-        WHERE ts.tenant_id = t.id
-        ORDER BY ts.created_at DESC
-        LIMIT 1
-      ) ts ON true
-      LEFT JOIN subscription_plans sp
-        ON sp.id = ts.plan_id
       ORDER BY t.created_at DESC
       LIMIT 10
       `
     )
   ]);
 
-  const planRows = planStats.rows;
-
   return {
     month,
     companies: tenantStats.rows[0],
-    plans: {
-      standard:
-        planRows.find((row) => row.plan_name === "STANDARD")?.company_count ||
-        0,
-      premium:
-        planRows.find((row) => row.plan_name === "PREMIUM")?.company_count ||
-        0
-    },
     fleet: fleetStats.rows[0],
     messages: messageStats.rows[0],
     recent_companies: recentCompanies.rows
