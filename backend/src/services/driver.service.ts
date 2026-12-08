@@ -1,7 +1,6 @@
 
 import { db } from "../config/db";
 import { normalizePhone } from "../utils/normalizePhone";
-import { ensureCanAddDriver } from "./subscription.service";
 
 const ACTIVE_TRIP_STATUSES = [
   "ASSIGNED",
@@ -96,7 +95,6 @@ export async function createDriver(
   tenantId: string,
   input: CreateDriverInput
 ) {
-  await ensureCanAddDriver(tenantId);
 
   const client = await db.connect();
 
