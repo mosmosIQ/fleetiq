@@ -33,7 +33,21 @@ const TRUCK_STATUSES: { value: ManageableTruckStatus; label: string }[] = [
   { value: "UNDER_MAINTENANCE", label: "Under Maintenance" },
   { value: "ACCIDENTED", label: "Accidented" },
   { value: "INACTIVE", label: "Inactive" },
+  { value: "SOLD", label: "Sold" },
 ];
+
+const LOCAL_CATEGORIES = [
+  { value: "BAHLA", label: "Bahla" },
+  { value: "LIEMBA_SISAL", label: "Liemba Sisal" },
+  { value: "NASSOR_RASHID_AHMED", label: "Nassor Rashid Ahmed" },
+  { value: "PRIVATE", label: "Private" },
+];
+
+function categoryLabel(operation?: string | null, local?: string | null) {
+  if (operation !== "LOCAL") return "Transit";
+  const found = LOCAL_CATEGORIES.find((c) => c.value === local);
+  return `Local · ${found ? found.label : "Unassigned"}`;
+}
 
 const TRAILER_STATUSES = [
   { value: "AVAILABLE", label: "Available" },
@@ -46,6 +60,8 @@ const emptyTruck = {
   truck_type: "",
   capacity: "",
   status: "AVAILABLE",
+  operation_type: "TRANSIT" as "TRANSIT" | "LOCAL",
+  local_category: "",
 };
 
 const emptyTrailer = {
@@ -137,6 +153,41 @@ function TruckFields({
           onChange={(e) => onChange({ ...value, capacity: e.target.value })}
         />
       </Field>
+      <Field label="Category">
+        <select
+          className="input"
+          value={value.operation_type}
+          onChange={(e) =>
+            onChange({
+              ...value,
+              operation_type: e.target.value as "TRANSIT" | "LOCAL",
+              local_category:
+                e.target.value === "LOCAL" ? value.local_category : "",
+            })
+          }
+        >
+          <option value="TRANSIT">Transit</option>
+          <option value="LOCAL">Local</option>
+        </select>
+      </Field>
+      {value.operation_type === "LOCAL" && (
+        <Field label="Local Category *">
+          <select
+            className="input"
+            value={value.local_category}
+            onChange={(e) =>
+              onChange({ ...value, local_category: e.target.value })
+            }
+          >
+            <option value="">Select category</option>
+            {LOCAL_CATEGORIES.map((c) => (
+              <option key={c.value} value={c.value}>
+                {c.label}
+              </option>
+            ))}
+          </select>
+        </Field>
+      )}
       {showStatus && (
         <Field label="Initial Status">
           <select
@@ -144,7 +195,7 @@ function TruckFields({
             value={value.status}
             onChange={(e) => onChange({ ...value, status: e.target.value })}
           >
-            {TRUCK_STATUSES.map((s) => (
+            {TRUCK_STATUSES.filter((s) => s.value !== "SOLD").map((s) => (
               <option key={s.value} value={s.value}>
                 {s.label}
               </option>
@@ -339,6 +390,11 @@ export default function FleetRegistryPage() {
   const [search, setSearch] = useState("");
   const [busyId, setBusyId] = useState<string | null>(null);
 
+  // which part of the fleet is on screen
+  const [view, setView] = useState<"TRANSIT" | "LOCAL">("TRANSIT");
+  const [localFilter, setLocalFilter] = useState<string>("ALL");
+  const [showSold, setShowSold] = useState(false);
+
   // ---- add form
   const [truck, setTruck] = useState<TruckForm>(emptyTruck);
   const [trailerMode, setTrailerMode] = useState<LinkAction>("create_new");
@@ -382,11 +438,36 @@ export default function FleetRegistryPage() {
     void load();
   }, []);
 
+  const counts = useMemo(() => {
+    const active = data.units.filter((u) => u.status !== "SOLD");
+    const local = active.filter((u) => u.operation_type === "LOCAL");
+
+    return {
+      transit: active.filter((u) => u.operation_type !== "LOCAL").length,
+      local: local.length,
+      byLocal: Object.fromEntries(
+        LOCAL_CATEGORIES.map((c) => [
+          c.value,
+          local.filter((u) => u.local_category === c.value).length,
+        ])
+      ) as Record<string, number>,
+      sold: data.units.filter((u) => u.status === "SOLD").length,
+    };
+  }, [data.units]);
+
   const filteredUnits = useMemo(() => {
     const q = search.trim().toLowerCase();
-    if (!q) return data.units;
 
-    return data.units.filter((u) =>
+    const inView = data.units.filter((u) => {
+      if (u.status === "SOLD" && !showSold) return false;
+      if (view === "TRANSIT") return u.operation_type !== "LOCAL";
+      if (u.operation_type !== "LOCAL") return false;
+      return localFilter === "ALL" || u.local_category === localFilter;
+    });
+
+    if (!q) return inView;
+
+    return inView.filter((u) =>
       [
         u.plate_number,
         u.truck_type,
@@ -402,7 +483,18 @@ export default function FleetRegistryPage() {
         .filter(Boolean)
         .some((v) => String(v).toLowerCase().includes(q))
     );
-  }, [data.units, search]);
+  }, [data.units, search, view, localFilter, showSold]);
+
+  function switchView(next: "TRANSIT" | "LOCAL", local = "ALL") {
+    setView(next);
+    setLocalFilter(local);
+    // new trucks start in whichever section you are looking at
+    setTruck((current) => ({
+      ...current,
+      operation_type: next,
+      local_category: next === "LOCAL" && local !== "ALL" ? local : "",
+    }));
+  }
 
   // ------------------------------------------------------------
   // create
@@ -415,6 +507,11 @@ export default function FleetRegistryPage() {
 
     if (truck.plate_number.trim().length < 2) {
       setError("Truck plate number is required.");
+      return;
+    }
+
+    if (truck.operation_type === "LOCAL" && !truck.local_category) {
+      setError("Choose the local category for this truck.");
       return;
     }
 
@@ -451,6 +548,10 @@ export default function FleetRegistryPage() {
           truck_type: truck.truck_type.trim(),
           capacity: truck.capacity.trim(),
           status: truck.status,
+          operation_type: truck.operation_type,
+          ...(truck.operation_type === "LOCAL"
+            ? { local_category: truck.local_category }
+            : {}),
         },
         trailer:
           trailerMode === "create_new"
@@ -466,7 +567,11 @@ export default function FleetRegistryPage() {
             : { action: "unlink" },
       });
 
-      setTruck(emptyTruck);
+      setTruck({
+        ...emptyTruck,
+        operation_type: truck.operation_type,
+        local_category: truck.local_category,
+      });
       setTrailer(emptyTrailer);
       setDriver(emptyDriver);
       setTrailerExisting("");
@@ -531,6 +636,8 @@ export default function FleetRegistryPage() {
       truck_type: unit.truck_type || "",
       capacity: unit.capacity || "",
       status: unit.status,
+      operation_type: unit.operation_type === "LOCAL" ? "LOCAL" : "TRANSIT",
+      local_category: unit.local_category || "",
     });
 
     setETrailerMode(unit.assigned_trailer_id ? "keep" : "unlink");
@@ -567,6 +674,11 @@ export default function FleetRegistryPage() {
 
     if (eTruck.plate_number.trim().length < 2) {
       setEditError("Truck plate number is required.");
+      return;
+    }
+
+    if (eTruck.operation_type === "LOCAL" && !eTruck.local_category) {
+      setEditError("Choose the local category for this truck.");
       return;
     }
 
@@ -626,6 +738,10 @@ export default function FleetRegistryPage() {
           plate_number: eTruck.plate_number.trim().toUpperCase(),
           truck_type: eTruck.truck_type.trim(),
           capacity: eTruck.capacity.trim(),
+          operation_type: eTruck.operation_type,
+          ...(eTruck.operation_type === "LOCAL"
+            ? { local_category: eTruck.local_category }
+            : {}),
         },
         trailer:
           eTrailerMode === "link_existing"
@@ -718,10 +834,9 @@ export default function FleetRegistryPage() {
     <div className="page">
       <h1>Fleet Registry</h1>
       <p>
-        Register a truck together with its trailer and driver in one step. Each
-        truck keeps its own linked trailer and driver, and everything can be
-        edited at any time. Upload driver passport, licence and chemical
-        certificate files on the Driver Documents page.
+        Register a truck together with its trailer and driver in one step.
+        Trucks and drivers are never deleted: a sold truck is marked Sold and a
+        driver who leaves is marked Left, and all their records are kept.
       </p>
 
       {error && (
@@ -754,9 +869,55 @@ export default function FleetRegistryPage() {
         </div>
       )}
 
+      {/* ---------------- SECTION TABS ---------------- */}
+      <div className="tabs" role="tablist">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={view === "TRANSIT"}
+          className={`tab${view === "TRANSIT" ? " tab-active" : ""}`}
+          onClick={() => switchView("TRANSIT")}
+        >
+          Transit <span className="tab-count">{counts.transit}</span>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={view === "LOCAL"}
+          className={`tab${view === "LOCAL" ? " tab-active" : ""}`}
+          onClick={() => switchView("LOCAL", localFilter)}
+        >
+          Local <span className="tab-count">{counts.local}</span>
+        </button>
+      </div>
+
+      {view === "LOCAL" && (
+        <div className="chips">
+          <button
+            type="button"
+            className={`chip${localFilter === "ALL" ? " chip-active" : ""}`}
+            onClick={() => switchView("LOCAL", "ALL")}
+          >
+            All local <span className="tab-count">{counts.local}</span>
+          </button>
+          {LOCAL_CATEGORIES.map((c) => (
+            <button
+              key={c.value}
+              type="button"
+              className={`chip${localFilter === c.value ? " chip-active" : ""}`}
+              onClick={() => switchView("LOCAL", c.value)}
+            >
+              {c.label} <span className="tab-count">{counts.byLocal[c.value]}</span>
+            </button>
+          ))}
+        </div>
+      )}
+
       {/* ---------------- ADD ---------------- */}
       <form className="card" onSubmit={handleCreate} style={{ marginBottom: 24 }}>
-        <h2>Add Truck, Trailer &amp; Driver</h2>
+        <h2>
+          Add {view === "TRANSIT" ? "Transit" : "Local"} Truck, Trailer &amp; Driver
+        </h2>
 
         <h3 style={{ marginTop: 16 }}>1. Truck</h3>
         <TruckFields value={truck} onChange={setTruck} showStatus />
@@ -837,7 +998,33 @@ export default function FleetRegistryPage() {
             alignItems: "center",
           }}
         >
-          <h2>Fleet</h2>
+          <h2>
+            {view === "TRANSIT"
+              ? "Transit fleet"
+              : localFilter === "ALL"
+              ? "Local fleet"
+              : `Local fleet · ${
+                  LOCAL_CATEGORIES.find((c) => c.value === localFilter)?.label
+                }`}
+          </h2>
+          {counts.sold > 0 && (
+            <label
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: 8,
+                margin: 0,
+                fontWeight: 400,
+              }}
+            >
+              <input
+                type="checkbox"
+                checked={showSold}
+                onChange={(e) => setShowSold(e.target.checked)}
+              />
+              Include sold trucks ({counts.sold})
+            </label>
+          )}
           <input
             className="input"
             style={{ maxWidth: 320 }}
@@ -854,7 +1041,9 @@ export default function FleetRegistryPage() {
           <p>
             {data.units.length === 0
               ? "No trucks registered yet."
-              : "No results match your search."}
+              : search.trim()
+              ? "No results match your search."
+              : `No ${view === "TRANSIT" ? "transit" : "local"} trucks here yet.`}
           </p>
         ) : (
           <div style={{ overflowX: "auto" }}>
@@ -886,6 +1075,11 @@ export default function FleetRegistryPage() {
                             .filter(Boolean)
                             .join(" · ") || "-"}
                         </div>
+                        {unit.operation_type === "LOCAL" && (
+                          <div style={subStyle}>
+                            {categoryLabel(unit.operation_type, unit.local_category)}
+                          </div>
+                        )}
                       </td>
 
                       <td style={tdStyle}>
