@@ -78,19 +78,6 @@ export default function SuperAdminDashboard() {
         />
       </div>
 
-      <h2>Subscription Plans</h2>
-      <div className="grid grid-4" style={{ marginBottom: 24 }}>
-        <StatCard
-          title="Standard Customers"
-          value={overview.plans.standard}
-        />
-
-        <StatCard
-          title="Premium Customers"
-          value={overview.plans.premium}
-        />
-      </div>
-
       <h2>Platform Fleet Usage</h2>
       <div className="grid grid-4" style={{ marginBottom: 24 }}>
         <StatCard
@@ -142,7 +129,6 @@ export default function SuperAdminDashboard() {
               <th style={thStyle}>Code</th>
               <th style={thStyle}>Email</th>
               <th style={thStyle}>Phone</th>
-              <th style={thStyle}>Plan</th>
               <th style={thStyle}>Status</th>
               <th style={thStyle}>Created</th>
             </tr>
@@ -157,9 +143,6 @@ export default function SuperAdminDashboard() {
                 <td style={tdStyle}>{company.company_code}</td>
                 <td style={tdStyle}>{company.contact_email}</td>
                 <td style={tdStyle}>{company.phone || "-"}</td>
-                <td style={tdStyle}>
-                  {company.plan_name || "-"}
-                </td>
                 <td style={tdStyle}>
                   <StatusBadge status={company.status} />
                 </td>
