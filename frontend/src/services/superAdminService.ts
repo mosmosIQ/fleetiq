@@ -8,10 +8,6 @@ export interface SuperAdminOverview {
     suspended_companies: number;
     archived_companies: number;
   };
-  plans: {
-    standard: number;
-    premium: number;
-  };
   fleet: {
     total_trucks: number;
     total_drivers: number;
@@ -32,7 +28,6 @@ export interface SuperAdminOverview {
     contact_email: string;
     phone?: string;
     status: string;
-    plan_name?: string;
     created_at: string;
   }>;
 }
