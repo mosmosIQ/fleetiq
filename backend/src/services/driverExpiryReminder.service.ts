@@ -31,6 +31,13 @@ export async function deactivateLeftDrivers() {
   return result.rowCount ?? 0;
 }
 
+const TRUCK_DOCUMENT_LABELS: Record<string, string> = {
+  TRUCK_INSURANCE: "insurance",
+  TRUCK_LATRA: "LATRA licence",
+  TRUCK_COMESA: "COMESA",
+  TRUCK_USALAMA: "USALAMA sticker"
+};
+
 function formatDate(value: unknown) {
   return new Date(`${String(value).slice(0, 10)}T00:00:00Z`).toLocaleDateString(
     "en-GB",
@@ -99,8 +106,56 @@ export async function runDriverExpiryReminders() {
       (t.insurance_expiry_date - today.d),
       today.d
     FROM trucks t, today
-    WHERE t.status <> 'INACTIVE'
+    WHERE t.status NOT IN ('INACTIVE', 'SOLD')
       AND t.insurance_expiry_date BETWEEN today.d AND today.d + $1::int
+
+    UNION ALL
+
+    SELECT
+      'TRUCK',
+      t.id,
+      t.tenant_id,
+      t.plate_number,
+      'TRUCK_LATRA',
+      t.latra_expiry_date,
+      NULL,
+      (t.latra_expiry_date - today.d),
+      today.d
+    FROM trucks t, today
+    WHERE t.status NOT IN ('INACTIVE', 'SOLD')
+      AND t.latra_expiry_date BETWEEN today.d AND today.d + $1::int
+
+    UNION ALL
+
+    SELECT
+      'TRUCK',
+      t.id,
+      t.tenant_id,
+      t.plate_number,
+      'TRUCK_COMESA',
+      t.comesa_expiry_date,
+      NULL,
+      (t.comesa_expiry_date - today.d),
+      today.d
+    FROM trucks t, today
+    WHERE t.status NOT IN ('INACTIVE', 'SOLD')
+      AND t.comesa_expiry_date BETWEEN today.d AND today.d + $1::int
+
+    UNION ALL
+
+    SELECT
+      'TRUCK',
+      t.id,
+      t.tenant_id,
+      t.plate_number,
+      'TRUCK_USALAMA',
+      t.usalama_expiry_date,
+      NULL,
+      (t.usalama_expiry_date - today.d),
+      today.d
+    FROM trucks t, today
+    WHERE t.status NOT IN ('INACTIVE', 'SOLD')
+      AND t.usalama_expiry_date BETWEEN today.d AND today.d + $1::int
 
     ORDER BY expiry_date ASC
     `,
@@ -151,11 +206,14 @@ export async function runDriverExpiryReminders() {
     const daysLeft = Number(item.days_left);
 
     if (item.entity_type === "TRUCK") {
+      const documentLabel =
+        TRUCK_DOCUMENT_LABELS[item.document_type] || "document";
+
       await createNotification({
         tenantId: item.tenant_id,
-        title: "Truck insurance expiry reminder",
+        title: "Truck document expiry reminder",
         message:
-          `Truck ${item.label}'s insurance` +
+          `Truck ${item.label}'s ${documentLabel}` +
           (item.reference_number ? ` (No. ${item.reference_number})` : "") +
           ` ${whenText(daysLeft, expiry)}. Please arrange renewal.`,
         type: "TRUCK_DOCUMENT_EXPIRY"
