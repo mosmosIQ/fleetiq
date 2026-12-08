@@ -16,17 +16,17 @@ export async function listTruckDocuments(req: Request, res: Response) {
   }
 }
 
-export async function updateTruckInsurance(req: Request, res: Response) {
+export async function updateTruckDetails(req: Request, res: Response) {
   try {
     res.json(
-      await service.updateTruckInsuranceDetails(
+      await service.updateTruckDetails(
         req.user!.tenant_id!,
         req.params.truckId,
         req.body
       )
     );
   } catch (error) {
-    fail(res, error, "Failed to save insurance details.");
+    fail(res, error, "Failed to save truck details.");
   }
 }
 
