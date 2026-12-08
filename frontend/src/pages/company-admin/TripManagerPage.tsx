@@ -1193,6 +1193,9 @@ export default function TripManagerPage() {
                     {truck.truck_type
                       ? ` — ${truck.truck_type}`
                       : ""}
+                    {truck.operation_type === "LOCAL"
+                      ? " (Local)"
+                      : ""}
                   </option>
                 )
               )}
