@@ -2,7 +2,6 @@ import { Router } from "express";
 import {
   createTenant,
   listTenants,
-  updateTenantPlan,
   updateTenantStatus
 } from "../controllers/tenant.controller";
 import { authMiddleware } from "../middleware/auth.middleware";
@@ -17,7 +16,6 @@ router.use(requireRole("SUPER_ADMIN"));
 
 router.get("/", listTenants);
 router.post("/", validateBody(createTenantSchema), createTenant);
-router.patch("/:id/plan", updateTenantPlan);
 router.patch("/:id/status", updateTenantStatus);
 
 export default router;
