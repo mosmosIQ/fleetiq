@@ -34,6 +34,7 @@ export async function getCompanyReport(tenantId: string) {
         COUNT(*) FILTER (WHERE status IN ('ASSIGNED', 'ON_TRIP', 'ON_ROUTE', 'DELAYED', 'BREAKDOWN', 'ARRIVED'))::int AS active_trucks
       FROM trucks
       WHERE tenant_id = $1::uuid
+        AND status <> 'SOLD'
       `,
       [tenantId]
     ),
@@ -41,7 +42,7 @@ export async function getCompanyReport(tenantId: string) {
     db.query(
       `
       SELECT
-        COUNT(*)::int AS total_drivers,
+        COUNT(*) FILTER (WHERE d.is_active = true)::int AS total_drivers,
         COUNT(*) FILTER (WHERE d.is_active = true)::int AS active_drivers,
         COUNT(*) FILTER (WHERE active_trip.id IS NULL AND d.is_active = true)::int AS available_drivers,
         COUNT(*) FILTER (WHERE active_trip.id IS NOT NULL)::int AS drivers_on_trip
@@ -141,6 +142,8 @@ export async function getFleetAssignmentReport(tenantId: string) {
       tr.truck_type,
       tr.capacity,
       tr.status AS truck_status,
+      tr.operation_type,
+      tr.local_category,
 
       lt.public_trip_code AS trip_code,
       lt.status AS trip_status,
@@ -195,6 +198,7 @@ export async function buildFleetAssignmentWorkbook(
     { header: "Truck Type", key: "truck_type", width: 18 },
     { header: "Capacity", key: "capacity", width: 14 },
     { header: "Truck Status", key: "truck_status", width: 18 },
+    { header: "Category", key: "category", width: 26 },
     { header: "Trip", key: "trip_code", width: 18 },
     { header: "Trailer Number", key: "trailer_number", width: 18 },
     { header: "Trailer Type", key: "trailer_type", width: 18 },
@@ -212,7 +216,11 @@ export async function buildFleetAssignmentWorkbook(
   for (const row of rows) {
     sheet.addRow({
       ...row,
-      truck_status: String(row.truck_status || "").replace(/_/g, " ")
+      truck_status: String(row.truck_status || "").replace(/_/g, " "),
+      category:
+        row.operation_type === "LOCAL"
+          ? `Local - ${String(row.local_category || "").replace(/_/g, " ")}`
+          : "Transit"
     });
   }
 
