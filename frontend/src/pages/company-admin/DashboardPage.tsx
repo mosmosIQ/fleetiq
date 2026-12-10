@@ -1,11 +1,15 @@
 import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
+import { Building2 } from "lucide-react";
 import StatCard from "../../components/StatCard";
 import { CompanyReport, getCompanyReport } from "../../services/reportService";
+import { getRentalAccess } from "../../services/rentalService";
 
 export default function DashboardPage() {
   const [report, setReport] = useState<CompanyReport | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [rentalAccess, setRentalAccess] = useState(false);
 
   async function loadDashboard() {
     try {
@@ -24,6 +28,12 @@ export default function DashboardPage() {
       setLoading(false);
     }
   }
+
+  useEffect(() => {
+    getRentalAccess()
+      .then(setRentalAccess)
+      .catch(() => setRentalAccess(false));
+  }, []);
 
   useEffect(() => {
     loadDashboard();
@@ -62,6 +72,49 @@ export default function DashboardPage() {
     <div className="page">
       <h1>Dashboard</h1>
       <p>Updates automatically every 15 seconds.</p>
+
+      {rentalAccess && (
+        <div
+          className="card"
+          style={{
+            marginBottom: 24,
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "center",
+            gap: 16,
+            flexWrap: "wrap"
+          }}
+        >
+          <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
+            <span
+              style={{
+                width: 42,
+                height: 42,
+                borderRadius: 10,
+                background: "#1c2b24",
+                color: "#e0a63a",
+                display: "grid",
+                placeItems: "center"
+              }}
+            >
+              <Building2 size={22} />
+            </span>
+            <div>
+              <h3 style={{ margin: 0 }}>Property Rentals</h3>
+              <div style={{ color: "var(--muted)" }}>
+                Houses, tenants and rental contracts.
+              </div>
+            </div>
+          </div>
+          <Link
+            to="/rentals"
+            className="button"
+            style={{ textDecoration: "none" }}
+          >
+            Open Property Rentals
+          </Link>
+        </div>
+      )}
 
       {hasCriticalIssues && (
         <div
