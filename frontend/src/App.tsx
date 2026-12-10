@@ -17,6 +17,8 @@ import DocumentsPage from "./pages/company-admin/DocumentsPage";
 import NotificationsPage from "./pages/company-admin/NotificationsPage";
 import SettingsPage from "./pages/company-admin/SettingsPage";
 import DashboardLayout from "./layouts/DashboardLayout";
+import RentalLayout from "./layouts/RentalLayout";
+import RentalsPage from "./pages/rentals/RentalsPage";
 import SuperAdminLayout from "./layouts/SuperAdminLayout";
 import RoleProtectedRoute from "./components/RoleProtectedRoute";
 import RouteTemplatesPage from "./pages/company-admin/RouteTemplatesPage";
@@ -65,6 +67,17 @@ export default function App() {
         <Route path="documents" element={<DocumentsPage />} />
         <Route path="notifications" element={<NotificationsPage />} />
         <Route path="settings" element={<SettingsPage />} />
+      </Route>
+
+      <Route
+        path="/rentals"
+        element={
+          <RoleProtectedRoute allowedRoles={["COMPANY_ADMIN"]}>
+            <RentalLayout />
+          </RoleProtectedRoute>
+        }
+      >
+        <Route index element={<RentalsPage />} />
       </Route>
     </Routes>
   );
