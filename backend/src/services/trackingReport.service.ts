@@ -30,6 +30,7 @@ interface ReportTrip {
   loading_date: string | Date | null;
   tons: number | string | null;
   release_date: string | Date | null;
+  arrived_at: string | Date | null;
   plate_number: string;
   trailer_number: string | null;
   driver_name: string;
@@ -164,6 +165,7 @@ async function getTrackingTrips(
     SELECT
       t.id,
       t.public_trip_code,
+      t.arrived_at,
 
       b.id AS batch_id,
       b.batch_number,
@@ -442,8 +444,12 @@ function buildReportRow(
         : Number(trip.tons),
     release_date: toExcelDate(trip.release_date),
     current_location: getCurrentLocation(trip.events),
+    // The date typed into a "Final Arrival" journey event wins. If there is
+    // none, the time the trip was marked Arrived is used, so the column is
+    // filled whichever way the arrival was recorded.
     final_arrival: toExcelDate(
-      findFinalEvent(trip.events, "FINAL_ARRIVAL")?.occurred_at
+      findFinalEvent(trip.events, "FINAL_ARRIVAL")?.occurred_at ??
+        trip.arrived_at
     ),
     final_offloading: toExcelDate(
       findFinalEvent(trip.events, "FINAL_OFFLOADING")?.occurred_at
